@@ -24,6 +24,10 @@ Or just open `index.html` in any browser.
   a little extra time for long words（句号、逗号后自动停顿更久）
 - **1–3 words per flash** — train chunk reading, not just single
   words（可调每闪 1–3 个词，练词块阅读）
+- **Read-aloud sound** — each sentence is spoken with text-to-speech
+  while words flash, so you can listen and read together; toggle with
+  the 🔊 button (best at 400 wpm or below)
+  （逐句朗读，边听边闪读，可开关；400 wpm 以下效果最好）
 - **Keyboard control** — `Space` play/pause, `←`/`→` step,
   `↑`/`↓` speed（空格播放/暂停，方向键步进和调速）
 - Progress bar, word count, and time-remaining estimate
@@ -50,6 +54,14 @@ not a score.
   — mine the words a show actually uses, export to Anki
 - [b1-reading-checker](https://github.com/shajiasz/b1-reading-checker)
   — estimate the difficulty of an English text
+
+## Changelog / 更新记录
+
+- v0.1.1 — Add read-aloud sound (sentence-level text-to-speech with
+  a 🔊 toggle). Reported by the first user who pressed Play and
+  expected to hear the text.（新增逐句朗读；来自第一位用户按下
+  Play 后发现没声音的反馈。）
+- v0.1.0 — First release.（首个版本。）
 
 ## License
 

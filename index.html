@@ -63,6 +63,7 @@
 <div class="row">
   <button id="playBtn" class="primary">▶ Play</button>
   <button id="restartBtn">↺ Restart</button>
+  <button id="soundBtn" title="Read aloud with text-to-speech">🔊 Sound on</button>
   <label>Speed <input id="wpm" type="range" min="100" max="800" step="25" value="300">
     <strong id="wpmVal">300</strong> wpm</label>
   <label>Words per flash
@@ -81,6 +82,8 @@
   point, so your eyes stop jumping and you can read faster. The red letter is
   the optimal recognition point — keep your eyes on it.
   <br><kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> step · <kbd>↑</kbd><kbd>↓</kbd> speed
+  <br>🔊 Sound reads each sentence aloud while words flash (best at 400 wpm or below;
+  speech cannot keep up with very fast flashing).
   <br>One HTML file, no dependencies, works offline. Text never leaves your browser.
 </footer>
 
@@ -95,6 +98,7 @@ const SAMPLE = "Reading is a skill, and like every skill it improves with practi
   "feel completely normal, and long articles will stop looking scary.";
 
 let words = [], index = 0, timer = null;
+let soundOn = true, needSpeak = false, sentenceStarts = new Set([0]);
 
 function tokenize(text) {
   return text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
@@ -141,9 +145,25 @@ function delayFor(slice) {
   if (last.length > 9) return base * 1.3;               // long word
   return base;
 }
+function speakFrom(i) {
+  // Speak the rest of the current sentence. Sentence-level speech
+  // sounds natural; word-by-word TTS at flash speed would stutter.
+  if (!soundOn || !("speechSynthesis" in window) || i >= words.length) return;
+  let end = i;
+  while (end < words.length && !/[.!?]["')\]]?$/.test(words[end])) end++;
+  const text = words.slice(i, end + 1).join(" ");
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = "en-US";
+  utter.rate = Math.min(2.2, Math.max(0.7, Number($("wpm").value) / 170));
+  const voice = speechSynthesis.getVoices().find(v => v.lang.startsWith("en"));
+  if (voice) utter.voice = voice;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utter);
+}
 function step() {
   const size = Number($("chunk").value);
   if (index >= words.length) { pause(); index = words.length; render(); return; }
+  if (needSpeak || sentenceStarts.has(index)) { speakFrom(index); needSpeak = false; }
   render();
   const slice = words.slice(index, index + size);
   index += size;
@@ -152,22 +172,39 @@ function step() {
 function play() {
   if (!words.length) load(SAMPLE);
   if (index >= words.length) index = 0;
+  needSpeak = true;
   $("playBtn").textContent = "⏸ Pause";
   step();
 }
 function pause() {
   clearTimeout(timer); timer = null;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
   $("playBtn").textContent = "▶ Play";
 }
 function load(text) {
   pause();
   words = tokenize(text);
   index = 0;
+  sentenceStarts = new Set([0]);
+  words.forEach((w, i) => {
+    if (/[.!?]["')\]]?$/.test(w) && i + 1 < words.length) sentenceStarts.add(i + 1);
+  });
   render();
 }
 $("playBtn").onclick = () => timer ? pause() : play();
 $("stage").onclick = () => timer ? pause() : play();
 $("restartBtn").onclick = () => { pause(); index = 0; render(); };
+$("soundBtn").onclick = () => {
+  soundOn = !soundOn;
+  $("soundBtn").textContent = soundOn ? "🔊 Sound on" : "🔇 Sound off";
+  if (!soundOn && "speechSynthesis" in window) speechSynthesis.cancel();
+  if (soundOn && timer) speakFrom(index);
+};
+if (!("speechSynthesis" in window)) {
+  soundOn = false;
+  $("soundBtn").textContent = "🔇 No speech support";
+  $("soundBtn").disabled = true;
+}
 $("loadBtn").onclick = () => load($("text").value);
 $("sampleBtn").onclick = () => { $("text").value = SAMPLE; load(SAMPLE); };
 $("wpm").oninput = () => { $("wpmVal").textContent = $("wpm").value; updateStats(); };
