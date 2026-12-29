@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flash Reader — RSVP speed reading in one file</title>
+<meta name="description" content="Paste any text and read it one word at a time at your own speed. A single-file, dependency-free RSVP speed reader.">
+<style>
+  :root { color-scheme: light dark; --accent: #e0245e; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    margin: 0; padding: 24px 16px 48px;
+    display: flex; flex-direction: column; align-items: center; gap: 18px;
+  }
+  h1 { font-size: 1.4rem; margin: 0; }
+  h1 .zh { font-size: 1rem; opacity: .65; font-weight: normal; }
+  #stage {
+    width: min(680px, 100%); height: 180px;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    border-radius: 16px; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    font-size: clamp(2rem, 8vw, 3.4rem); font-weight: 600;
+    letter-spacing: .01em; user-select: none; cursor: pointer;
+  }
+  #stage::before, #stage::after {
+    content: ""; position: absolute; left: 50%; width: 2px; height: 18px;
+    background: var(--accent); opacity: .7;
+  }
+  #stage::before { top: 10px; } #stage::after { bottom: 10px; }
+  #word .orp { color: var(--accent); }
+  #progressWrap { width: min(680px, 100%); height: 6px; border-radius: 3px;
+    background: color-mix(in srgb, currentColor 15%, transparent); overflow: hidden; }
+  #progress { height: 100%; width: 0; background: var(--accent); transition: width .1s linear; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; }
+  button {
+    font: inherit; padding: 9px 20px; border-radius: 999px; cursor: pointer;
+    border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+    background: transparent; color: inherit;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  label { display: flex; align-items: center; gap: 8px; font-size: .95rem; }
+  input[type=range] { width: 160px; accent-color: var(--accent); }
+  select { font: inherit; padding: 6px; border-radius: 8px; }
+  textarea {
+    width: min(680px, 100%); height: 130px; font: inherit; padding: 12px;
+    border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    background: transparent; color: inherit; resize: vertical;
+  }
+  #stats { opacity: .7; font-size: .92rem; min-height: 1.2em; text-align: center; }
+  footer { opacity: .6; font-size: .88rem; text-align: center; max-width: 680px; }
+  kbd { border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+    border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: .85em; }
+</style>
+</head>
+<body>
+<h1>Flash Reader <span class="zh">逐词闪读 · 练阅读速度</span></h1>
+
+<div id="stage" title="Click to play / pause"><span id="word">Ready?</span></div>
+<div id="progressWrap"><div id="progress"></div></div>
+<div id="stats"></div>
+
+<div class="row">
+  <button id="playBtn" class="primary">▶ Play</button>
+  <button id="restartBtn">↺ Restart</button>
+  <label>Speed <input id="wpm" type="range" min="100" max="800" step="25" value="300">
+    <strong id="wpmVal">300</strong> wpm</label>
+  <label>Words per flash
+    <select id="chunk"><option>1</option><option>2</option><option>3</option></select>
+  </label>
+</div>
+
+<textarea id="text" placeholder="Paste any English text here… 把英文文章粘贴到这里"></textarea>
+<div class="row">
+  <button id="loadBtn">Load text</button>
+  <button id="sampleBtn">Try a sample</button>
+</div>
+
+<footer>
+  RSVP (rapid serial visual presentation) shows words one at a time at a fixed
+  point, so your eyes stop jumping and you can read faster. The red letter is
+  the optimal recognition point — keep your eyes on it.
+  <br><kbd>Space</kbd> play/pause · <kbd>←</kbd><kbd>→</kbd> step · <kbd>↑</kbd><kbd>↓</kbd> speed
+  <br>One HTML file, no dependencies, works offline. Text never leaves your browser.
+</footer>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const SAMPLE = "Reading is a skill, and like every skill it improves with practice. " +
+  "Most people read far below their real ability because their eyes keep jumping " +
+  "back to words they have already seen. When words appear one at a time in the " +
+  "same place, that habit disappears. Start at a comfortable speed, then raise it " +
+  "a little every day. Within a few weeks, a pace that once felt impossible will " +
+  "feel completely normal, and long articles will stop looking scary.";
+
+let words = [], index = 0, timer = null;
+
+function tokenize(text) {
+  return text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+}
+function orpIndex(word) {
+  const len = word.replace(/[^A-Za-z]/g, "").length || word.length;
+  if (len <= 1) return 0;
+  if (len <= 5) return 1;
+  if (len <= 9) return 2;
+  if (len <= 13) return 3;
+  return 4;
+}
+function render() {
+  const size = Number($("chunk").value);
+  const slice = words.slice(index, index + size);
+  if (!slice.length) { $("word").textContent = "Done ✓"; updateStats(); return; }
+  if (size === 1) {
+    const w = slice[0], i = Math.min(orpIndex(w), w.length - 1);
+    $("word").innerHTML = "";
+    $("word").append(w.slice(0, i));
+    const span = document.createElement("span");
+    span.className = "orp"; span.textContent = w[i];
+    $("word").append(span, w.slice(i + 1));
+  } else {
+    $("word").textContent = slice.join(" ");
+  }
+  $("progress").style.width = (100 * index / Math.max(words.length, 1)) + "%";
+  updateStats();
+}
+function updateStats() {
+  if (!words.length) { $("stats").textContent = ""; return; }
+  const wpm = Number($("wpm").value);
+  const remain = Math.max(words.length - index, 0);
+  const secs = Math.round(remain / wpm * 60);
+  $("stats").textContent =
+    `${Math.min(index + 1, words.length)} / ${words.length} words · ` +
+    `about ${secs}s left at ${wpm} wpm`;
+}
+function delayFor(slice) {
+  const base = 60000 / Number($("wpm").value) * slice.length;
+  const last = slice[slice.length - 1] || "";
+  if (/[.!?]["')\]]?$/.test(last)) return base * 2.2;   // sentence pause
+  if (/[,;:]["')\]]?$/.test(last)) return base * 1.6;   // clause pause
+  if (last.length > 9) return base * 1.3;               // long word
+  return base;
+}
+function step() {
+  const size = Number($("chunk").value);
+  if (index >= words.length) { pause(); index = words.length; render(); return; }
+  render();
+  const slice = words.slice(index, index + size);
+  index += size;
+  timer = setTimeout(step, delayFor(slice));
+}
+function play() {
+  if (!words.length) load(SAMPLE);
+  if (index >= words.length) index = 0;
+  $("playBtn").textContent = "⏸ Pause";
+  step();
+}
+function pause() {
+  clearTimeout(timer); timer = null;
+  $("playBtn").textContent = "▶ Play";
+}
+function load(text) {
+  pause();
+  words = tokenize(text);
+  index = 0;
+  render();
+}
+$("playBtn").onclick = () => timer ? pause() : play();
+$("stage").onclick = () => timer ? pause() : play();
+$("restartBtn").onclick = () => { pause(); index = 0; render(); };
+$("loadBtn").onclick = () => load($("text").value);
+$("sampleBtn").onclick = () => { $("text").value = SAMPLE; load(SAMPLE); };
+$("wpm").oninput = () => { $("wpmVal").textContent = $("wpm").value; updateStats(); };
+$("chunk").onchange = render;
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+  if (e.code === "Space") { e.preventDefault(); timer ? pause() : play(); }
+  if (e.key === "ArrowRight") { pause(); index = Math.min(index + 1, words.length); render(); }
+  if (e.key === "ArrowLeft") { pause(); index = Math.max(index - 1, 0); render(); }
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+    e.preventDefault();
+    const el = $("wpm");
+    el.value = Number(el.value) + (e.key === "ArrowUp" ? 25 : -25);
+    el.oninput();
+  }
+});
+load(SAMPLE);
+</script>
+</body>
+</html>
