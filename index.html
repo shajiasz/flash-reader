@@ -64,8 +64,8 @@
   <button id="playBtn" class="primary">▶ Play</button>
   <button id="restartBtn">↺ Restart</button>
   <button id="soundBtn" title="Read aloud with text-to-speech">🔊 Sound on</button>
-  <label>Speed <input id="wpm" type="range" min="100" max="800" step="25" value="300">
-    <strong id="wpmVal">300</strong> wpm</label>
+  <label>Speed <input id="wpm" type="range" min="80" max="800" step="10" value="200">
+    <strong id="wpmVal">200</strong> wpm</label>
   <label>Words per flash
     <select id="chunk"><option>1</option><option>2</option><option>3</option></select>
   </label>
@@ -154,7 +154,7 @@ function speakFrom(i) {
   const text = words.slice(i, end + 1).join(" ");
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = "en-US";
-  utter.rate = Math.min(2.2, Math.max(0.7, Number($("wpm").value) / 170));
+  utter.rate = Math.min(2.2, Math.max(0.6, Number($("wpm").value) / 180));
   const voice = speechSynthesis.getVoices().find(v => v.lang.startsWith("en"));
   if (voice) utter.voice = voice;
   speechSynthesis.cancel();
@@ -217,7 +217,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowUp" || e.key === "ArrowDown") {
     e.preventDefault();
     const el = $("wpm");
-    el.value = Number(el.value) + (e.key === "ArrowUp" ? 25 : -25);
+    el.value = Number(el.value) + (e.key === "ArrowUp" ? 10 : -10);
     el.oninput();
   }
 });
